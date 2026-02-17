@@ -48,7 +48,7 @@ const CTASection = () => {
               asChild
             >
               <a
-                href="https://wa.me/5511999999999?text=Ol%C3%A1%2C%20quero%20agendar%20uma%20conversa%20com%20a%20SensoriAI."
+                href="https://wa.me/5545998294881?text=Ol%C3%A1%2C%20quero%20agendar%20uma%20conversa%20com%20a%20SensoriAI."
                 target="_blank"
                 rel="noreferrer"
               >
@@ -62,17 +62,17 @@ const CTASection = () => {
               className="gap-2 text-base"
               asChild
             >
-              <a href="mailto:contato@sensoriai.com">
+              <a href="mailto:startup.sensoriai@gmail.com">
                 <Mail className="w-5 h-5" />
-                contato@sensoriai.com
+                startup.sensoriai@gmail.com
               </a>
             </Button>
           </div>
 
           <div className="grid sm:grid-cols-3 gap-6">
             {[
-              { icon: Mail, label: "E-mail", value: "contato@sensoriai.com" },
-              { icon: Phone, label: "Telefone", value: "+55 (11) 99999-9999" },
+              { icon: Mail, label: "E-mail", value: "startup.sensoriai@gmail.com" },
+              { icon: Phone, label: "Telefone", value: "+55 (45) 99829-4881" },
               { icon: Calendar, label: "Resposta", value: "Em até 24 horas" },
             ].map((contact, index) => (
               <motion.div

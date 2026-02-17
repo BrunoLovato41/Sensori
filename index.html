@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="light">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.png" type="image/png" />
@@ -15,7 +15,23 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root" style="min-height:100vh;background:#f0f4f8;color:#1a1a1a;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;">
+      <p>Carregando...</p>
+    </div>
+    <script>
+      window.addEventListener('error', function(e) {
+        var root = document.getElementById('root');
+        if (root && root.innerHTML.includes('Carregando')) {
+          root.innerHTML = '<div style="padding:2rem;max-width:600px;"><h2>Erro ao carregar</h2><pre style="background:#fff;padding:1rem;overflow:auto;">' + (e.message || e) + '</pre><p>Verifique o console (F12) para mais detalhes.</p></div>';
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var root = document.getElementById('root');
+        if (root && root.innerHTML.includes('Carregando')) {
+          root.innerHTML = '<div style="padding:2rem;max-width:600px;"><h2>Erro ao carregar</h2><pre style="background:#fff;padding:1rem;overflow:auto;">' + (e.reason?.message || e.reason || 'Erro desconhecido') + '</pre><p>Verifique o console (F12) para mais detalhes.</p></div>';
+        }
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,7 +3,6 @@ import HeroSection from "@/components/landing/HeroSection";
 import ProblemsSection from "@/components/landing/ProblemsSection";
 import SolutionSection from "@/components/landing/SolutionSection";
 import ServicesSection from "@/components/landing/ServicesSection";
-import TestimonialsSection from "@/components/landing/TestimonialsSection";
 import WhyUsSection from "@/components/landing/WhyUsSection";
 import CTASection from "@/components/landing/CTASection";
 import Footer from "@/components/landing/Footer";
@@ -17,7 +16,6 @@ const Index = () => {
         <ProblemsSection />
         <SolutionSection />
         <ServicesSection />
-        <TestimonialsSection />
         <WhyUsSection />
         <CTASection />
       </main>

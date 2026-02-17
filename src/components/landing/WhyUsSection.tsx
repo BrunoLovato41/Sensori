@@ -72,30 +72,6 @@ const WhyUsSection = () => {
                 Fazemos IA para funcionar.
               </span>
             </p>
-
-            <div className="grid grid-cols-3 gap-6">
-              {[
-                { value: "50+", label: "Projetos entregues" },
-                { value: "98%", label: "Satisfação" },
-                { value: "5 anos", label: "Experiência" },
-              ].map((stat, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.1 }}
-                  className="glass-card p-4 text-center"
-                >
-                  <div className="font-display text-2xl md:text-3xl font-bold gradient-text">
-                    {stat.value}
-                  </div>
-                  <div className="text-sm text-muted-foreground mt-1">
-                    {stat.label}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
           </motion.div>
 
           <div className="grid sm:grid-cols-2 gap-4">

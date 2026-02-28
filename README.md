@@ -56,9 +56,19 @@ PORT=3001
 
 ## Instalação
 
+**Execute sempre antes de subir o projeto:**
+
 ```bash
+# 1. Instalar dependências Python (se necessário)
+pip install -r requirements.txt
+
+# 2. Instalar dependências Node.js
 npm install
+
+# 3. Criar o arquivo .env (veja seção Configuração acima)
 ```
+
+> **Nota:** O projeto principal é Node.js (Vite + React). O `requirements.txt` é opcional e usado apenas se houver scripts ou ferramentas Python no fluxo de trabalho.
 
 ## Execução
 

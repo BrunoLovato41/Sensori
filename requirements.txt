@@ -1,0 +1,11 @@
+# Dependências Python - executar antes de subir o projeto
+# pip install -r requirements.txt
+
+huepy>=1.2.1
+tornado>=6.5.4
+pygments>=2.19.2
+MarkupSafe>=3.0.3
+markdown2>=2.5.4
+livereload>=2.7.1
+Jinja2>=3.1.6
+vite>=1.5.2

@@ -364,3 +364,7 @@
     font-family: 'Space Grotesk', sans-serif;
   }
 }
+
+body:has(#page) {
+  background-color: #07090f !important;
+}

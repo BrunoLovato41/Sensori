@@ -365,6 +365,10 @@
   }
 }
 
-body:has(#page) {
+/* Landing page (Index.tsx) — fundo varia com o tema */
+html.dark body:has(#page) {
   background-color: #07090f !important;
+}
+html.light body:has(#page) {
+  background-color: #f0f4ff !important;
 }

@@ -1,9 +1,38 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useThemeContext, Theme } from "../ThemeContext";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THEME HOOK (standalone – funciona com ou sem ThemeProvider)
+// ─────────────────────────────────────────────────────────────────────────────
+const usePageTheme = () => {
+  const ctx = useThemeContext();
+
+  const [localTheme, setLocalTheme] = useState<Theme>(() => {
+    try { return (localStorage.getItem("sensoriai-theme") as Theme) || "dark"; }
+    catch { return "dark"; }
+  });
+
+  const localToggle = () => {
+    const next: Theme = localTheme === "dark" ? "light" : "dark";
+    setLocalTheme(next);
+    try { localStorage.setItem("sensoriai-theme", next); }
+    catch {}
+    document.documentElement.setAttribute("data-theme", next);
+  };
+
+  // Sync html attr on mount when no provider
+  useEffect(() => {
+    if (!ctx) document.documentElement.setAttribute("data-theme", localTheme);
+  }, []);
+
+  if (ctx) return ctx;
+  return { theme: localTheme, toggleTheme: localToggle };
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NEURAL NETWORK CANVAS BACKGROUND
 // ─────────────────────────────────────────────────────────────────────────────
-const NeuralCanvas = () => {
+const NeuralCanvas = ({ isLight }: { isLight: boolean }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const nodesRef  = useRef<any[]>([]);
   const rafRef    = useRef<number>(0);
@@ -25,7 +54,6 @@ const NeuralCanvas = () => {
     };
     window.addEventListener("mousemove", onMouse);
 
-    // Spawn nodes
     const spawn = () => {
       const count = Math.min(Math.floor((canvas.width * canvas.height) / 14000), 90);
       nodesRef.current = Array.from({ length: count }, () => ({
@@ -34,8 +62,7 @@ const NeuralCanvas = () => {
         vx: (Math.random() - 0.5) * 0.35,
         vy: (Math.random() - 0.5) * 0.35,
         r:  Math.random() * 2 + 1,
-        // color cycling
-        hue: Math.random() * 60 + 200, // 200-260: blue to violet
+        hue: Math.random() * 60 + 200,
         phase: Math.random() * Math.PI * 2,
       }));
     };
@@ -48,13 +75,14 @@ const NeuralCanvas = () => {
       t += 0.008;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // ── Background orbs ──
+      // ── Background orbs ── (lighter in light mode)
+      const orbAlphaScale = isLight ? 0.35 : 1;
       [
-        { x: 0.15, y: 0.2,  r: 0.30, h: 220, a: 0.07 },
-        { x: 0.82, y: 0.25, r: 0.28, h: 250, a: 0.06 },
-        { x: 0.50, y: 0.65, r: 0.26, h: 270, a: 0.05 },
-        { x: 0.10, y: 0.75, r: 0.22, h: 200, a: 0.055 },
-        { x: 0.90, y: 0.80, r: 0.24, h: 240, a: 0.06 },
+        { x: 0.15, y: 0.2,  r: 0.30, h: 220, a: 0.07 * orbAlphaScale },
+        { x: 0.82, y: 0.25, r: 0.28, h: 250, a: 0.06 * orbAlphaScale },
+        { x: 0.50, y: 0.65, r: 0.26, h: 270, a: 0.05 * orbAlphaScale },
+        { x: 0.10, y: 0.75, r: 0.22, h: 200, a: 0.055 * orbAlphaScale },
+        { x: 0.90, y: 0.80, r: 0.24, h: 240, a: 0.06 * orbAlphaScale },
       ].forEach(o => {
         const cx = o.x * canvas.width  + Math.sin(t * 0.7 + o.y * 5) * 35;
         const cy = o.y * canvas.height + Math.cos(t * 0.5 + o.x * 5) * 28;
@@ -71,9 +99,12 @@ const NeuralCanvas = () => {
       const nodes = nodesRef.current;
       const mouse = mouseRef.current;
       const MAX_CONN = 130;
+      // In light mode, draw nodes darker so they're visible
+      const nodeLightness = isLight ? 40 : 75;
+      const nodeSaturation = isLight ? 80 : 85;
+      const lineAlphaScale = isLight ? 0.45 : 1;
 
       nodes.forEach(n => {
-        // Gentle mouse repulsion
         const dx = n.x - mouse.x;
         const dy = n.y - mouse.y;
         const d  = Math.sqrt(dx * dx + dy * dy);
@@ -82,21 +113,18 @@ const NeuralCanvas = () => {
           n.vx += (dx / d) * force;
           n.vy += (dy / d) * force;
         }
-        // Dampen
         n.vx *= 0.98; n.vy *= 0.98;
         n.x  += n.vx; n.y  += n.vy;
-        // Bounce
         if (n.x < 0 || n.x > canvas.width)  n.vx *= -1;
         if (n.y < 0 || n.y > canvas.height) n.vy *= -1;
         n.x = Math.max(0, Math.min(canvas.width,  n.x));
         n.y = Math.max(0, Math.min(canvas.height, n.y));
         n.phase += 0.02;
 
-        // Draw node
-        const alpha = 0.5 + 0.3 * Math.sin(n.phase);
+        const alpha = (isLight ? 0.4 : 0.5) + 0.3 * Math.sin(n.phase);
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${n.hue},85%,75%,${alpha})`;
+        ctx.fillStyle = `hsla(${n.hue},${nodeSaturation}%,${nodeLightness}%,${alpha})`;
         ctx.fill();
       });
 
@@ -107,12 +135,12 @@ const NeuralCanvas = () => {
           const dy   = nodes[i].y - nodes[j].y;
           const dist = Math.sqrt(dx * dx + dy * dy);
           if (dist < MAX_CONN) {
-            const a   = (1 - dist / MAX_CONN) * 0.22;
+            const a   = (1 - dist / MAX_CONN) * 0.22 * lineAlphaScale;
             const hue = (nodes[i].hue + nodes[j].hue) / 2;
             ctx.beginPath();
             ctx.moveTo(nodes[i].x, nodes[i].y);
             ctx.lineTo(nodes[j].x, nodes[j].y);
-            ctx.strokeStyle = `hsla(${hue},80%,70%,${a})`;
+            ctx.strokeStyle = `hsla(${hue},80%,${isLight ? 35 : 70}%,${a})`;
             ctx.lineWidth   = 0.7;
             ctx.stroke();
           }
@@ -121,11 +149,8 @@ const NeuralCanvas = () => {
 
       // ── Floating data glyphs ──
       const glyphs = ["01","10","AI",">>","{}","//","λ","∑","∞","→"];
-      if (Math.floor(t * 7.5) % 60 === 0) {
-        // drawn once, not stored — just a flicker effect via ctx globalAlpha
-      }
       ctx.font = "10px 'DM Mono', monospace";
-      ctx.fillStyle = "rgba(79,142,255,0.07)";
+      ctx.fillStyle = isLight ? "rgba(37,99,235,0.07)" : "rgba(79,142,255,0.07)";
       glyphs.forEach((g, i) => {
         const x = (canvas.width  * (0.08 + i * 0.085)) + Math.sin(t * 0.3 + i) * 20;
         const y = (canvas.height * 0.15) + Math.sin(t * 0.4 + i * 1.2) * canvas.height * 0.6;
@@ -139,7 +164,8 @@ const NeuralCanvas = () => {
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouse);
     };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLight]);
 
   return (
     <canvas
@@ -193,15 +219,59 @@ const GlobalStyles = () => (
     @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap');
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── DARK THEME (padrão) ── */
     :root {
       --black:  #07090f; --deep:   #0b0e18; --surface: #0f1420;
       --card:   #131929; --border: #1c2438;
       --blue:   #4f8eff; --blue2:  #2563eb; --violet: #a78bfa;
       --cyan:   #22d3ee; --amber:  #f59e0b;
-      --text:   #e8eaf2; --muted:  #64748b; --subtle: #1e2a40;
+      --text:   #e8eaf2; --muted:  rgba(232,234,242,0.65); --subtle: #1e2a40;
+      --glass-bg: rgba(7,9,15,0.6);
+      --nav-scrolled-bg: rgba(7,9,15,0.88);
+      --card-bg: rgba(15,20,32,0.85);
+      --card-hover-bg: rgba(19,25,41,0.98);
+      --card-special-bg: linear-gradient(135deg,rgba(79,142,255,0.06),rgba(167,139,250,0.06));
+      --footer-bg: rgba(7,9,15,0.7);
+      --float-btn-bg: rgba(15,20,32,0.92);
+      --cta-bg: rgba(15,20,32,0.85);
+      --hero-metric-bg: rgba(11,14,24,0.82);
+      --chat-widget-bg: rgba(11,14,24,0.88);
+      --chat-user-bg: rgba(37,99,235,0.14);
+      --chat-user-border: rgba(37,99,235,0.28);
+      --chat-user-color: #c8d0e8;
+      --chat-ai-color: #d0d8f0;
+      --chat-typing-bg: rgba(79,142,255,0.08);
+      --chat-typing-border: rgba(79,142,255,0.15);
     }
+
+    /* ── LIGHT THEME ── */
+    html[data-theme="light"] {
+      --black:  #f0f4ff; --deep:   #e4ecff; --surface: #ffffff;
+      --card:   #ffffff; --border: #c5d2f0;
+      --blue:   #2563eb; --blue2:  #1d4ed8; --violet: #7c3aed;
+      --cyan:   #0891b2; --amber:  #b45309;
+      --text:   #0f172a; --muted:  rgba(15,23,42,0.58); --subtle: #dce9ff;
+      --glass-bg: rgba(240,244,255,0.75);
+      --nav-scrolled-bg: rgba(240,244,255,0.92);
+      --card-bg: rgba(255,255,255,0.9);
+      --card-hover-bg: rgba(255,255,255,1);
+      --card-special-bg: linear-gradient(135deg,rgba(37,99,235,0.06),rgba(124,58,237,0.06));
+      --footer-bg: rgba(228,236,255,0.85);
+      --float-btn-bg: rgba(255,255,255,0.95);
+      --cta-bg: rgba(255,255,255,0.9);
+      --hero-metric-bg: rgba(255,255,255,0.88);
+      --chat-widget-bg: rgba(255,255,255,0.95);
+      --chat-user-bg: rgba(37,99,235,0.1);
+      --chat-user-border: rgba(37,99,235,0.25);
+      --chat-user-color: #1e3a8a;
+      --chat-ai-color: #1e293b;
+      --chat-typing-bg: rgba(37,99,235,0.06);
+      --chat-typing-border: rgba(37,99,235,0.18);
+    }
+
     html { scroll-behavior: smooth; }
-    body { background: var(--black); color: var(--text); font-family: 'Outfit', sans-serif; overflow-x: hidden; }
+    body { background: var(--black); color: var(--text); font-family: 'Outfit', sans-serif; overflow-x: hidden; font-size: 17px; transition: background 0.35s, color 0.35s; }
     ::-webkit-scrollbar { width: 3px; }
     ::-webkit-scrollbar-track { background: var(--black); }
     ::-webkit-scrollbar-thumb { background: linear-gradient(var(--blue), var(--violet)); border-radius: 2px; }
@@ -217,6 +287,21 @@ const GlobalStyles = () => (
       box-shadow: 0 0 8px rgba(79,142,255,0.6);
     }
 
+    /* ── THEME TOGGLE ── */
+    .theme-toggle {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 0.38rem 0.55rem;
+      line-height: 1;
+      transition: border-color 0.2s, color 0.2s, background 0.2s;
+      display: flex; align-items: center;
+    }
+    .theme-toggle:hover { border-color: var(--blue); color: var(--blue); background: rgba(79,142,255,0.06); }
+
     /* ── NAV ── */
     nav {
       position: fixed; top: 0; left: 0; right: 0; z-index: 200;
@@ -226,7 +311,7 @@ const GlobalStyles = () => (
       border-bottom: 1px solid transparent;
     }
     nav.scrolled {
-      background: rgba(7,9,15,0.88);
+      background: var(--nav-scrolled-bg);
       backdrop-filter: blur(20px) saturate(180%);
       border-color: var(--border);
     }
@@ -252,6 +337,7 @@ const GlobalStyles = () => (
       color: var(--muted); text-decoration: none; transition: color 0.2s;
     }
     .nav-links a:hover { color: var(--blue); }
+    .nav-right { display: flex; align-items: center; gap: 0.75rem; }
     .nav-contact {
       font-family: 'DM Mono', monospace; font-size: 0.73rem;
       letter-spacing: 0.1em; text-transform: uppercase;
@@ -267,7 +353,22 @@ const GlobalStyles = () => (
       min-height: 100vh; display: flex; align-items: center;
       padding: 7rem 3rem 5rem;
     }
-    .hero-inner { max-width: 820px; margin: 0 auto; width: 100%; }
+    .hero-inner {
+      max-width: 1200px; margin: 0 auto; width: 100%;
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 5rem; align-items: center;
+    }
+    @media (max-width: 900px) {
+      .hero-inner { grid-template-columns: 1fr; gap: 3rem; }
+      .hero-chat-col { display: none; }
+    }
+
+    /* ── CHAT WIDGET ── */
+    @keyframes chatBlink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    @keyframes typingDot {
+      0%,80%,100% { transform: scale(0.7); opacity: 0.4; }
+      40% { transform: scale(1.1); opacity: 1; }
+    }
 
     .hero-eyebrow {
       display: inline-flex; align-items: center; gap: 0.5rem;
@@ -276,6 +377,10 @@ const GlobalStyles = () => (
       background: rgba(34,211,238,0.06); border: 1px solid rgba(34,211,238,0.2);
       padding: 0.35rem 0.85rem; border-radius: 20px; margin-bottom: 1.5rem;
       animation: fadeUp 0.8s 0.2s both;
+    }
+    html[data-theme="light"] .hero-eyebrow {
+      background: rgba(8,145,178,0.07);
+      border-color: rgba(8,145,178,0.25);
     }
     .blink-dot {
       width: 6px; height: 6px; background: var(--cyan); border-radius: 50%;
@@ -297,7 +402,6 @@ const GlobalStyles = () => (
     @keyframes gradShift { 0%,100%{background-position:0%} 50%{background-position:100%} }
     .hero-title .dim { color: var(--muted); }
 
-    /* Highlighted words — gradient text */
     .hero-title .hl {
       background: linear-gradient(90deg, var(--blue), var(--violet));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
@@ -338,7 +442,7 @@ const GlobalStyles = () => (
     .float-contact {
       position: fixed; right: 2rem; z-index: 300;
       display: flex; align-items: center; gap: 0.6rem;
-      background: rgba(15,20,32,0.92);
+      background: var(--float-btn-bg);
       backdrop-filter: blur(16px);
       border: 1px solid rgba(79,142,255,0.25);
       border-radius: 50px;
@@ -346,7 +450,7 @@ const GlobalStyles = () => (
       font-family: 'DM Mono', monospace; font-size: 0.72rem;
       letter-spacing: 0.08em; text-transform: uppercase;
       color: var(--text); text-decoration: none;
-      box-shadow: 0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(79,142,255,0.1);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.15), 0 0 0 1px rgba(79,142,255,0.1);
       transition: box-shadow 0.3s, border-color 0.3s, transform 0.3s, bottom 0.15s linear;
       cursor: pointer;
       animation: floatIn 0.8s 1.2s both;
@@ -374,7 +478,7 @@ const GlobalStyles = () => (
     }
 
     .hero-desc {
-      font-size: 1.05rem; line-height: 1.8; color: var(--muted); max-width: 520px;
+      font-size: 1.12rem; line-height: 1.8; color: var(--muted); max-width: 520px;
       margin-bottom: 2.5rem; animation: fadeUp 0.8s 0.5s both;
     }
     .hero-actions {
@@ -441,7 +545,7 @@ const GlobalStyles = () => (
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
     .glass {
-      background: rgba(7,9,15,0.6);
+      background: var(--glass-bg);
       backdrop-filter: blur(12px) saturate(160%);
     }
 
@@ -454,39 +558,43 @@ const GlobalStyles = () => (
       display: grid; grid-template-columns: 1fr 1fr; gap: 4rem;
       align-items: end; margin-bottom: 4rem;
     }
-    .how-desc { font-size: 1rem; line-height: 1.8; color: var(--muted); }
+    .how-desc { font-size: 1rem; line-height: 1.8; color: var(--text); }
     .how-steps {
       display: grid; grid-template-columns: repeat(4, 1fr);
       gap: 1.5px; background: var(--border); border-radius: 6px; overflow: hidden;
     }
     .how-step {
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(8px);
+      background: var(--card-bg); backdrop-filter: blur(8px);
       padding: 2.25rem 1.75rem; transition: background 0.25s;
     }
-    .how-step:hover { background: rgba(19,25,41,0.95); }
+    .how-step:hover { background: var(--card-hover-bg); }
     .how-step-num {
       font-family: 'Bebas Neue', sans-serif; font-size: 3rem; line-height: 1;
-      color: var(--subtle); margin-bottom: 1rem; transition: color 0.25s;
+      background: linear-gradient(90deg, var(--blue), var(--violet));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-size: 200% auto;
+      filter: drop-shadow(0 0 8px rgba(79,142,255,0.55));
+      margin-bottom: 1rem; transition: filter 0.25s;
     }
-    .how-step:hover .how-step-num { color: var(--blue); }
+    .how-step:hover .how-step-num { filter: drop-shadow(0 0 14px rgba(79,142,255,0.9)); }
     .how-step-title { font-size: 0.95rem; font-weight: 600; color: var(--text); margin-bottom: 0.6rem; }
-    .how-step-desc  { font-size: 0.82rem; color: var(--muted); line-height: 1.7; }
+    .how-step-desc  { font-size: 0.82rem; color: var(--text); line-height: 1.7; opacity: 0.75; }
 
     /* ── AGENTS ── */
     .agents-section { padding: 8rem 3rem; }
     .agents-header { text-align: center; margin-bottom: 4rem; }
     .agents-header .section-label { justify-content: center; }
     .agents-header .section-label::before { display: none; }
-    .agents-header p { font-size: 1rem; color: var(--muted); max-width: 500px; margin: 0 auto; line-height: 1.75; }
+    .agents-header p { font-size: 1.05rem; color: var(--muted); max-width: 500px; margin: 0 auto; line-height: 1.75; }
     .agents-grid {
       display: grid; grid-template-columns: repeat(3, 1fr);
       gap: 1.5px; background: var(--border); border-radius: 8px; overflow: hidden;
     }
     .agent-card {
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(8px);
+      background: var(--card-bg); backdrop-filter: blur(8px);
       padding: 2.5rem; position: relative; overflow: hidden; transition: background 0.25s;
     }
-    .agent-card:hover { background: rgba(19,25,41,0.98); }
+    .agent-card:hover { background: var(--card-hover-bg); }
     .agent-card::after {
       content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
       transform: scaleX(0); transform-origin: left; transition: transform 0.35s ease;
@@ -505,15 +613,19 @@ const GlobalStyles = () => (
     .icon-violet { background: rgba(167,139,250,0.1); border: 1px solid rgba(167,139,250,0.2); }
     .icon-cyan   { background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.2); }
     .icon-amber  { background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.2); }
+    html[data-theme="light"] .icon-blue   { background: rgba(37,99,235,0.08); border-color: rgba(37,99,235,0.2); }
+    html[data-theme="light"] .icon-violet { background: rgba(124,58,237,0.08); border-color: rgba(124,58,237,0.2); }
+    html[data-theme="light"] .icon-cyan   { background: rgba(8,145,178,0.08); border-color: rgba(8,145,178,0.2); }
+    html[data-theme="light"] .icon-amber  { background: rgba(180,83,9,0.08); border-color: rgba(180,83,9,0.2); }
     .agent-tag { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.6rem; }
     .tag-blue{color:var(--blue)} .tag-violet{color:var(--violet)} .tag-cyan{color:var(--cyan)} .tag-amber{color:var(--amber)}
     .agent-title { font-family: 'DM Serif Display', serif; font-size: 1.5rem; color: var(--text); margin-bottom: 0.75rem; line-height: 1.2; }
-    .agent-desc  { font-size: 0.85rem; color: var(--muted); line-height: 1.75; margin-bottom: 1.5rem; }
+    .agent-desc  { font-size: 0.92rem; color: var(--muted); line-height: 1.75; margin-bottom: 1.5rem; }
     .agent-features { display: flex; flex-direction: column; gap: 0.4rem; }
-    .agent-feat { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: var(--muted); }
+    .agent-feat { display: flex; align-items: center; gap: 0.5rem; font-size: 0.84rem; color: var(--muted); }
     .agent-feat::before { content: '→'; font-size: 0.7rem; color: var(--blue); }
     .agent-card.special {
-      background: linear-gradient(135deg, rgba(79,142,255,0.06), rgba(167,139,250,0.06));
+      background: var(--card-special-bg);
       display: flex; flex-direction: column; justify-content: center;
       align-items: center; text-align: center;
       grid-column: 1 / -1; padding: 3.5rem;
@@ -524,34 +636,34 @@ const GlobalStyles = () => (
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.5rem;
     }
     .special-title { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 0.5rem; }
-    .special-desc  { font-size: 0.82rem; color: var(--muted); line-height: 1.65; max-width: 520px; margin: 0 auto; }
+    .special-desc  { font-size: 0.9rem; color: var(--muted); line-height: 1.65; max-width: 520px; margin: 0 auto; }
 
     /* ── WHY US ── */
     .whyus { padding: 8rem 3rem; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     .whyus-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5rem; align-items: start; }
     .feature-list { display: flex; flex-direction: column; }
     .feature-item {
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(6px);
+      background: var(--card-bg); backdrop-filter: blur(6px);
       padding: 1.5rem 1.75rem; display: flex; align-items: flex-start; gap: 1rem;
       border: 1px solid var(--border); margin-bottom: -1px;
       transition: background 0.2s, border-color 0.2s; position: relative;
     }
     .feature-item:first-child { border-radius: 6px 6px 0 0; }
     .feature-item:last-child  { border-radius: 0 0 6px 6px; }
-    .feature-item:hover { background: rgba(19,25,41,0.98); border-color: var(--blue); z-index: 1; }
+    .feature-item:hover { background: var(--card-hover-bg); border-color: var(--blue); z-index: 1; }
     .feat-icon  { font-size: 1.2rem; margin-top: 0.1rem; }
     .feat-title { font-size: 0.9rem; font-weight: 600; color: var(--text); margin-bottom: 0.2rem; }
-    .feat-desc  { font-size: 0.8rem; color: var(--muted); line-height: 1.65; }
+    .feat-desc  { font-size: 0.88rem; color: var(--muted); line-height: 1.65; }
     .whyus-right { display: flex; flex-direction: column; gap: 2rem; }
     .numbers-grid {
       display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px;
       background: var(--border); border-radius: 6px; overflow: hidden;
     }
     .number-cell {
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(8px);
+      background: var(--card-bg); backdrop-filter: blur(8px);
       padding: 2rem; transition: background 0.2s;
     }
-    .number-cell:hover { background: rgba(19,25,41,0.98); }
+    .number-cell:hover { background: var(--card-hover-bg); }
     .number-val {
       font-family: 'Bebas Neue', sans-serif; font-size: 3rem; line-height: 1;
       background: linear-gradient(135deg, var(--blue), var(--violet));
@@ -559,7 +671,7 @@ const GlobalStyles = () => (
     }
     .number-label { font-size: 0.72rem; color: var(--muted); margin-top: 0.35rem; letter-spacing: 0.06em; }
     .quote-card {
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(8px);
+      background: var(--card-bg); backdrop-filter: blur(8px);
       border: 1px solid var(--border); border-radius: 6px; padding: 2rem;
     }
     .stars { display: flex; gap: 3px; margin-bottom: 1rem; }
@@ -583,7 +695,7 @@ const GlobalStyles = () => (
     .cta-wrap { padding: 5rem 3rem; }
     .cta-inner {
       max-width: 1200px; margin: 0 auto;
-      background: rgba(15,20,32,0.85); backdrop-filter: blur(12px);
+      background: var(--cta-bg); backdrop-filter: blur(12px);
       border: 1px solid var(--border); border-radius: 10px;
       display: grid; grid-template-columns: 1fr auto; gap: 4rem;
       align-items: center; padding: 5rem; position: relative; overflow: hidden;
@@ -606,7 +718,7 @@ const GlobalStyles = () => (
       background: linear-gradient(90deg, var(--blue), var(--violet));
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .cta-desc { font-size: 1rem; color: var(--muted); line-height: 1.75; max-width: 460px; }
+    .cta-desc { font-size: 1.08rem; color: var(--muted); line-height: 1.75; max-width: 460px; }
     .cta-actions { display: flex; flex-direction: column; gap: 0.9rem; min-width: 210px; }
     .cta-note { font-size: 0.68rem; color: var(--muted); text-align: center; letter-spacing: 0.04em; }
 
@@ -614,31 +726,27 @@ const GlobalStyles = () => (
     footer {
       border-top: 1px solid var(--border); padding: 2.5rem 3rem;
       display: flex; align-items: center; justify-content: space-between;
-      background: rgba(7,9,15,0.7); backdrop-filter: blur(8px);
+      background: var(--footer-bg); backdrop-filter: blur(8px);
     }
     .footer-logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 0.06em; color: var(--muted); }
-    .footer-copy { font-size: 0.7rem; color: var(--subtle); letter-spacing: 0.06em; }
+    .footer-copy { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.06em; }
     .footer-links { display: flex; gap: 1.5rem; }
     .footer-links a { font-size: 0.7rem; color: var(--muted); text-decoration: none; letter-spacing: 0.08em; text-transform: uppercase; transition: color 0.2s; }
     .footer-links a:hover { color: var(--blue); }
 
     /* ── SCROLL REVEAL ANIMATIONS ── */
-    /* Fade up */
     .reveal {
       opacity: 0; transform: translateY(40px);
       transition: opacity 0.75s cubic-bezier(.16,1,.3,1), transform 0.75s cubic-bezier(.16,1,.3,1);
     }
-    /* From left */
     .reveal-left {
       opacity: 0; transform: translateX(-50px);
       transition: opacity 0.75s cubic-bezier(.16,1,.3,1), transform 0.75s cubic-bezier(.16,1,.3,1);
     }
-    /* From right */
     .reveal-right {
       opacity: 0; transform: translateX(50px);
       transition: opacity 0.75s cubic-bezier(.16,1,.3,1), transform 0.75s cubic-bezier(.16,1,.3,1);
     }
-    /* Scale in */
     .reveal-scale {
       opacity: 0; transform: scale(0.88);
       transition: opacity 0.7s cubic-bezier(.16,1,.3,1), transform 0.7s cubic-bezier(.16,1,.3,1);
@@ -646,7 +754,6 @@ const GlobalStyles = () => (
     .reveal.in, .reveal-left.in, .reveal-right.in, .reveal-scale.in {
       opacity: 1; transform: none;
     }
-    /* Stagger delays */
     .d1{transition-delay:0.1s} .d2{transition-delay:0.18s} .d3{transition-delay:0.26s}
     .d4{transition-delay:0.34s} .d5{transition-delay:0.42s} .d6{transition-delay:0.5s}
 
@@ -660,7 +767,7 @@ const GlobalStyles = () => (
       display: grid; grid-template-columns: 1fr 1.6fr; gap: 6rem; align-items: start;
     }
     .faq-left { position: sticky; top: 8rem; }
-    .faq-left p { font-size: 1rem; line-height: 1.8; color: var(--muted); margin-top: 1rem; }
+    .faq-left p { font-size: 1.05rem; line-height: 1.8; color: var(--muted); margin-top: 1rem; }
     .faq-contact-hint {
       margin-top: 2rem;
       display: flex; align-items: center; gap: 0.75rem;
@@ -668,6 +775,10 @@ const GlobalStyles = () => (
       background: rgba(79,142,255,0.05);
       border: 1px solid rgba(79,142,255,0.15);
       border-radius: 8px; padding: 1rem 1.25rem;
+    }
+    html[data-theme="light"] .faq-contact-hint {
+      background: rgba(37,99,235,0.05);
+      border-color: rgba(37,99,235,0.2);
     }
     .faq-contact-hint span { color: var(--blue); font-weight: 600; }
 
@@ -711,12 +822,10 @@ const GlobalStyles = () => (
       transition: grid-template-rows 0.4s cubic-bezier(.16,1,.3,1);
     }
     .faq-item.open .faq-answer { grid-template-rows: 1fr; }
-    .faq-answer-inner {
-      overflow: hidden;
-    }
+    .faq-answer-inner { overflow: hidden; }
     .faq-answer-content {
       padding: 0 0 1.6rem 0;
-      font-size: 0.9rem; color: var(--muted); line-height: 1.8;
+      font-size: 0.96rem; color: var(--muted); line-height: 1.8;
     }
     .faq-answer-content strong { color: var(--text); }
     .faq-answer-content a { color: var(--blue); text-decoration: none; }
@@ -821,11 +930,133 @@ const FaqItem = ({ q, a, index }: { q: string; a: string; index: number }) => {
       </button>
       <div className="faq-answer">
         <div className="faq-answer-inner">
-          <div
-            className="faq-answer-content"
-            dangerouslySetInnerHTML={{ __html: a }}
-          />
+          <div className="faq-answer-content" dangerouslySetInnerHTML={{ __html: a }} />
         </div>
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HERO CHAT SCENARIOS
+// ─────────────────────────────────────────────────────────────────────────────
+const chatScenarios = [
+  {
+    sector: "E-commerce", icon: "🛒", color: "#4f8eff",
+    messages: [
+      { from: "user", text: "Preciso verificar o status do pedido #1234 e remarcar a entrega para amanhã. É possível?" },
+      { from: "ai",   text: "Pedido #1234 verificado! Entrega remarcada para amanhã (12/05) entre 14h e 18h. Você receberá o link de rastreamento atualizado via WhatsApp." },
+    ],
+  },
+  {
+    sector: "RH & Gestão", icon: "👥", color: "#a78bfa",
+    messages: [
+      { from: "user", text: "Quantos dias de férias ainda tenho disponíveis este ano? Preciso planejar." },
+      { from: "ai",   text: "Você tem 18 dias disponíveis, com vencimento em outubro/2025. Posso abrir a solicitação agora — é só me informar as datas preferidas." },
+    ],
+  },
+  {
+    sector: "Jurídico & Fiscal", icon: "⚖️", color: "#22d3ee",
+    messages: [
+      { from: "user", text: "A cláusula 7.3 permite rescisão sem multa em caso de inadimplência acima de 60 dias?" },
+      { from: "ai",   text: "Sim. A cláusula 7.3 prevê rescisão sem ônus após 60 dias, com notificação extrajudicial de 15 dias de antecedência. Posso gerar a minuta agora." },
+    ],
+  },
+  {
+    sector: "Farmácia & Saúde", icon: "💊", color: "#4f8eff",
+    messages: [
+      { from: "user", text: "Paciente usa losartana 50mg e quer iniciar ibuprofeno. Existe alguma interação relevante?" },
+      { from: "ai",   text: "Atenção: ibuprofeno pode reduzir o efeito da losartana e aumentar risco renal. Recomendo paracetamol como alternativa e notificar o prescritor." },
+    ],
+  },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HERO CHAT WIDGET
+// ─────────────────────────────────────────────────────────────────────────────
+const HeroChatWidget = ({ isLight }: { isLight: boolean }) => {
+  const [idx, setIdx]       = useState(0);
+  const [visible, setVisible] = useState<string[]>([]);
+  const [phase, setPhase]   = useState("idle");
+  const [fading, setFading] = useState(false);
+  const sc = chatScenarios[idx];
+
+  useEffect(() => {
+    setVisible([]); setPhase("idle"); setFading(false);
+    const t1 = setTimeout(() => { setVisible(["user"]); setPhase("typing"); }, 500);
+    const t2 = setTimeout(() => { setPhase("ai"); setVisible(["user", "ai"]); }, 2400);
+    const t3 = setTimeout(() => setFading(true), 6800);
+    const t4 = setTimeout(() => setIdx(i => (i + 1) % chatScenarios.length), 7500);
+    return () => [t1, t2, t3, t4].forEach(clearTimeout);
+  }, [idx]);
+
+  // Theme-aware color tokens
+  const widgetBg      = isLight ? "rgba(255,255,255,0.95)" : "rgba(11,14,24,0.88)";
+  const headerSubBg   = isLight ? "rgba(240,244,255,0.6)" : "rgba(255,255,255,0.02)";
+  const userBubbleBg  = isLight ? "rgba(37,99,235,0.08)" : "rgba(37,99,235,0.14)";
+  const userBubbleBdr = isLight ? "rgba(37,99,235,0.25)" : "rgba(37,99,235,0.28)";
+  const userBubbleClr = isLight ? "#1e3a8a" : "#c8d0e8";
+  const aiBubbleClr   = isLight ? "#1e293b" : "#d0d8f0";
+
+  return (
+    <div style={{
+      background: widgetBg,
+      backdropFilter: "blur(28px) saturate(180%)",
+      border: `1px solid ${sc.color}40`,
+      borderRadius: 20, width: "100%", maxWidth: 420,
+      boxShadow: isLight
+        ? `0 0 0 1px ${sc.color}18, 0 28px 72px rgba(0,0,0,0.12), 0 0 80px ${sc.color}10`
+        : `0 0 0 1px ${sc.color}18, 0 28px 72px rgba(0,0,0,0.65), 0 0 100px ${sc.color}12`,
+      opacity: fading ? 0 : 1,
+      transform: fading ? "translateY(10px) scale(0.97)" : "translateY(0) scale(1)",
+      transition: "opacity 0.6s ease, transform 0.6s ease",
+      overflow: "hidden",
+    }}>
+      {/* Header */}
+      <div style={{ display:"flex", alignItems:"center", gap:10, padding:"16px 20px", borderBottom:`1px solid ${sc.color}20`, background: headerSubBg }}>
+        <div style={{ width:38, height:38, borderRadius:11, background:"linear-gradient(135deg,#2563eb,#a78bfa)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"1.05rem", boxShadow:`0 0 18px ${sc.color}50`, flexShrink:0 }}>
+          {sc.icon}
+        </div>
+        <div style={{ flex:1 }}>
+          <div style={{ fontSize:"0.83rem", fontWeight:600, color:"var(--text)", letterSpacing:"0.02em" }}>Assistente IA</div>
+          <div style={{ fontSize:"0.69rem", color:"var(--muted)", fontFamily:"monospace", letterSpacing:"0.04em" }}>{sc.sector}</div>
+        </div>
+        <div style={{ display:"flex", alignItems:"center", gap:5 }}>
+          <div style={{ width:7, height:7, borderRadius:"50%", background:"var(--cyan)", boxShadow:"0 0 8px var(--cyan)", animation:"chatBlink 2s ease-in-out infinite" }} />
+          <span style={{ fontSize:"0.69rem", color:"var(--cyan)", fontFamily:"monospace", letterSpacing:"0.05em" }}>Online</span>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div style={{ padding:"20px 16px", minHeight:230, display:"flex", flexDirection:"column", gap:12 }}>
+        <div style={{ display:"flex", justifyContent:"flex-end", opacity:visible.includes("user")?1:0, transform:visible.includes("user")?"translateY(0)":"translateY(14px)", transition:"opacity 0.5s ease,transform 0.5s ease" }}>
+          <div style={{ background:userBubbleBg, border:`1px solid ${userBubbleBdr}`, borderRadius:"14px 14px 4px 14px", padding:"11px 15px", maxWidth:"80%", fontSize:"0.81rem", color:userBubbleClr, lineHeight:1.65 }}>
+            {sc.messages[0].text}
+          </div>
+        </div>
+
+        {phase === "typing" && (
+          <div style={{ display:"flex", justifyContent:"flex-start" }}>
+            <div style={{ background:isLight?"rgba(37,99,235,0.06)":"rgba(79,142,255,0.08)", border:`1px solid ${isLight?"rgba(37,99,235,0.18)":"rgba(79,142,255,0.15)"}`, borderRadius:"14px 14px 14px 4px", padding:"12px 18px", display:"flex", gap:5, alignItems:"center" }}>
+              {[0,1,2].map(i => (
+                <div key={i} style={{ width:7, height:7, borderRadius:"50%", background:sc.color, animation:"typingDot 1.2s ease-in-out infinite", animationDelay:`${i*0.2}s` }} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div style={{ display:"flex", justifyContent:"flex-start", opacity:visible.includes("ai")?1:0, transform:visible.includes("ai")?"translateY(0)":"translateY(14px)", transition:"opacity 0.55s ease,transform 0.55s ease" }}>
+          <div style={{ background:`linear-gradient(135deg,${sc.color}16,${sc.color}07)`, border:`1px solid ${sc.color}2e`, borderRadius:"14px 14px 14px 4px", padding:"11px 15px", maxWidth:"84%", fontSize:"0.81rem", color:aiBubbleClr, lineHeight:1.68 }}>
+            {sc.messages[1].text}
+          </div>
+        </div>
+      </div>
+
+      {/* Progress dots */}
+      <div style={{ display:"flex", justifyContent:"center", gap:6, paddingBottom:18 }}>
+        {chatScenarios.map((s, i) => (
+          <div key={i} style={{ width:i===idx?20:6, height:6, borderRadius:3, background:i===idx?sc.color:isLight?"rgba(15,23,42,0.18)":"rgba(100,116,139,0.3)", transition:"all 0.45s ease" }} />
+        ))}
       </div>
     </div>
   );
@@ -835,14 +1066,16 @@ const FaqItem = ({ q, a, index }: { q: string; a: string; index: number }) => {
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────────
 const Index = () => {
+  const { theme, toggleTheme } = usePageTheme();
+  const isLight = theme === "light";
+
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [floatBottom, setFloatBottom] = useState(32);
 
-  // Scroll listener + reveal observer
   useEffect(() => {
-    const GAP = 16; // px gap between button and footer
-    const BTN_H = 52; // approximate button height
+    const GAP = 16;
+    const BTN_H = 52;
 
     const onScroll = () => {
       const s   = window.scrollY;
@@ -855,7 +1088,6 @@ const Index = () => {
         const footerTop = footer.getBoundingClientRect().top;
         const spaceBelow = window.innerHeight - footerTop;
         if (spaceBelow > 0) {
-          // Push button up so it sits above the footer
           setFloatBottom(spaceBelow + GAP);
         } else {
           setFloatBottom(32);
@@ -864,7 +1096,6 @@ const Index = () => {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    // IntersectionObserver for reveal classes
     const revealClasses = [".reveal", ".reveal-left", ".reveal-right", ".reveal-scale"];
     const observer = new IntersectionObserver(
       entries => entries.forEach(e => { if (e.isIntersecting) e.target.classList.add("in"); }),
@@ -878,21 +1109,35 @@ const Index = () => {
     };
   }, []);
 
+  // Sync body background color with theme
+  useEffect(() => {
+    document.body.style.backgroundColor = isLight ? "#f0f4ff" : "#07090f";
+    return () => { document.body.style.backgroundColor = ""; };
+  }, [isLight]);
+
   const goToAuth = () => (window.location.href = "/auth");
 
-  useEffect(() => {
-  document.body.style.backgroundColor = '#07090f';
-  return () => {
-    document.body.style.backgroundColor = '';
-  };
-}, []);
+  // Theme-aware metric card styles
+  const metricCardStyle = (accentRgb: string) => ({
+    background: isLight ? "rgba(255,255,255,0.88)" : "rgba(11,14,24,0.82)",
+    backdropFilter: "blur(20px)",
+    border: `1px solid rgba(${accentRgb},0.22)`,
+    borderRadius: 12,
+    padding: "11px 18px",
+    display: "flex" as const,
+    alignItems: "center" as const,
+    gap: 14,
+    boxShadow: isLight
+      ? `0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(${accentRgb},0.08)`
+      : `0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(${accentRgb},0.08)`,
+    transition: "border-color 0.25s, box-shadow 0.25s",
+    cursor: "default" as const,
+  });
 
   return (
     <>
       <GlobalStyles />
-
-      {/* ── Animated neural net background ── */}
-      <NeuralCanvas />
+      <NeuralCanvas isLight={isLight} />
 
       {/* ── Scroll progress bar ── */}
       <div className="progress-bar" style={{ width: `${progress}%` }} />
@@ -911,48 +1156,114 @@ const Index = () => {
             <a href="#whyus">Por Que Nós</a>
             <a href="#faq">FAQ</a>
           </div>
-          <a href="#agents" className="nav-contact">Ver Agentes</a>
+          <div className="nav-right">
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              title={isLight ? "Mudar para tema escuro" : "Mudar para tema claro"}
+              aria-label="Alternar tema"
+            >
+              {isLight ? "🌙" : "☀️"}
+            </button>
+            <a href="/auth" className="nav-contact">Teste Grátis</a>
+          </div>
         </nav>
 
         {/* ── HERO ── */}
         <section className="hero">
           <div className="hero-inner">
-            <div className="hero-eyebrow">
-              <span className="blink-dot" />
-              Agentes de IA Personalizados
-            </div>
-            <h1 className="hero-title">
-              IA QUE<br />
-              <span className="hl">TRABALHA</span><br />
-              PELO SEU<br />
-              <span className="hl">NEGÓCIO</span>
-            </h1>
-            <p className="hero-desc">
-              Criamos agentes de inteligência artificial sob medida para cada setor —
-              integrados ao seu fluxo de trabalho, disponíveis 24/7, sem código nem
-              infraestrutura complexa.
-            </p>
-            <div className="hero-actions">
-              <button className="btn-pulse" onClick={goToAuth}>
-                Quero um Agente para Minha Empresa
-              </button>
-              <button className="btn-ghost"
-                onClick={() => document.getElementById("agents")?.scrollIntoView({ behavior: "smooth" })}>
-                Conhecer os Agentes ↓
-              </button>
-            </div>
-            <div className="hero-stats">
-              <div>
-                <div className="stat-num">7<span>+</span></div>
-                <div className="stat-label">Agentes especializados</div>
+            {/* LEFT — copy */}
+            <div>
+              <div className="hero-eyebrow">
+                <span className="blink-dot" />
+                Agentes de IA Personalizados
               </div>
-              <div>
-                <div className="stat-num">24<span>/7</span></div>
-                <div className="stat-label">Disponibilidade total</div>
+              <h1 className="hero-title">
+                IA QUE<br />
+                <span className="hl">TRABALHA</span><br />
+                PELO SEU<br />
+                <span className="hl">NEGÓCIO</span>
+              </h1>
+              <p className="hero-desc">
+                Criamos agentes de inteligência artificial sob medida para cada setor —
+                integrados ao seu fluxo de trabalho, disponíveis 24/7, sem código nem
+                infraestrutura complexa.
+              </p>
+              <div className="hero-actions">
+                <button className="btn-pulse" onClick={goToAuth}>
+                  Quero um Agente para Minha Empresa
+                </button>
+                <button className="btn-ghost"
+                  onClick={() => document.getElementById("agents")?.scrollIntoView({ behavior: "smooth" })}>
+                  Conhecer os Agentes ↓
+                </button>
               </div>
-              <div>
-                <div className="stat-num">72<span>h</span></div>
-                <div className="stat-label">Para ir ao ar</div>
+              <div className="hero-stats">
+                <div>
+                  <div className="stat-num">7<span>+</span></div>
+                  <div className="stat-label">Agentes especializados</div>
+                </div>
+                <div>
+                  <div className="stat-num">24<span>/7</span></div>
+                  <div className="stat-label">Disponibilidade total</div>
+                </div>
+                <div>
+                  <div className="stat-num">72<span>h</span></div>
+                  <div className="stat-label">Para ir ao ar</div>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT — animated chat widget + metric cards */}
+            <div className="hero-chat-col" style={{ display:"flex", flexDirection:"column", gap:"14px", justifyContent:"center", alignItems:"flex-start", animation:"fadeUp 0.9s 0.6s both" }}>
+              <div style={{ position:"relative", width:"100%", maxWidth:420 }}>
+                <div style={{ position:"absolute", top:"50%", left:"50%", transform:"translate(-50%,-50%)", width:460, height:460, background:`radial-gradient(ellipse, rgba(79,142,255,${isLight?"0.07":"0.1"}) 0%, transparent 70%)`, borderRadius:"50%", pointerEvents:"none", zIndex:0 }} />
+                <div style={{ position:"relative", zIndex:1 }}>
+                  <HeroChatWidget isLight={isLight} />
+                </div>
+              </div>
+
+              {/* Metric cards */}
+              <div style={{ display:"flex", flexDirection:"column", gap:"10px", width:"100%", maxWidth:420, animation:"fadeUp 0.8s 1s both" }}>
+
+                {/* Card 1 — Receita */}
+                <div
+                  style={metricCardStyle("79,142,255")}
+                  onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor="rgba(79,142,255,0.5)"; (e.currentTarget as HTMLDivElement).style.boxShadow=`0 12px 40px rgba(79,142,255,${isLight?"0.1":"0.15"}), 0 0 0 1px rgba(79,142,255,0.2)`; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor="rgba(79,142,255,0.22)"; (e.currentTarget as HTMLDivElement).style.boxShadow=isLight?"0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(79,142,255,0.08)":"0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(79,142,255,0.08)"; }}
+                >
+                  <div style={{ width:36, height:36, borderRadius:9, background:"rgba(79,142,255,0.12)", border:"1px solid rgba(79,142,255,0.2)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"1.1rem", flexShrink:0 }}>
+                    📈
+                  </div>
+                  <div style={{ flex:1 }}>
+                    <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.6rem", letterSpacing:"0.12em", textTransform:"uppercase", color:"var(--muted)", marginBottom:2 }}>
+                      Aumento de Receita
+                    </div>
+                    <div style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:"1.4rem", lineHeight:1, color:"var(--text)", letterSpacing:"0.03em" }}>
+                      +25% <span style={{ fontFamily:"'Outfit',sans-serif", fontSize:"0.72rem", color:"var(--muted)", fontWeight:400, letterSpacing:0 }}>Últimos 30 dias</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Card 2 — Satisfação */}
+                <div
+                  style={metricCardStyle("167,139,250")}
+                  onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor="rgba(167,139,250,0.5)"; (e.currentTarget as HTMLDivElement).style.boxShadow=`0 12px 40px rgba(167,139,250,${isLight?"0.1":"0.15"}), 0 0 0 1px rgba(167,139,250,0.2)`; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor="rgba(167,139,250,0.22)"; (e.currentTarget as HTMLDivElement).style.boxShadow=isLight?"0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(167,139,250,0.08)":"0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(167,139,250,0.08)"; }}
+                >
+                  <div style={{ width:36, height:36, borderRadius:9, background:"rgba(167,139,250,0.12)", border:"1px solid rgba(167,139,250,0.2)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"1.1rem", flexShrink:0 }}>
+                    ⭐
+                  </div>
+                  <div style={{ flex:1 }}>
+                    <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.6rem", letterSpacing:"0.12em", textTransform:"uppercase", color:"var(--muted)", marginBottom:2 }}>
+                      Satisfação de Clientes
+                    </div>
+                    <div style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:"1.4rem", lineHeight:1, color:"var(--text)", letterSpacing:"0.03em" }}>
+                      98% <span style={{ fontFamily:"'Outfit',sans-serif", fontSize:"0.72rem", color:"var(--muted)", fontWeight:400, letterSpacing:0 }}>Usuários finais</span>
+                    </div>
+                  </div>
+                </div>
+
               </div>
             </div>
           </div>

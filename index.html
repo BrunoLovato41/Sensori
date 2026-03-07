@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.png" type="image/png" />
@@ -7,11 +7,23 @@
     <title>sensoriAI - Dashboard de Análise Agrícola</title>
     <meta name="description" content="Dashboard para análise agrícola com IA - Detecção de plantas daninhas, falhas de plantio e análise de vigor" />
     <meta name="author" content="sensoriAI" />
-
     <meta property="og:title" content="sensoriAI - Dashboard de Análise Agrícola" />
     <meta property="og:description" content="Dashboard para análise agrícola com IA - Detecção de plantas daninhas, falhas de plantio e análise de vigor" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- ⚡ Aplica o tema ANTES do primeiro render — evita flash de cores erradas -->
+    <script>
+      (function () {
+        // Mesma chave usada pelo shadcn ThemeProvider em main.tsx
+        var theme = localStorage.getItem('sensoriAI-theme') || 'dark';
+        var root = document.documentElement;
+        root.classList.remove('light', 'dark');
+        root.classList.add(theme);
+        // data-theme mantido para compatibilidade com CSS vars da landing
+        root.setAttribute('data-theme', theme);
+      })();
+    </script>
   </head>
 
   <body>
